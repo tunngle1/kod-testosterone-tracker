@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.db
+.env
+scripts/
+bot/
+scheduler.py
+main.py

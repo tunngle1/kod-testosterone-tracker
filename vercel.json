@@ -1,0 +1,7 @@
+{
+  "installCommand": "pip install -r requirements-vercel.txt",
+  "rewrites": [
+    { "source": "/health", "destination": "/api/health" },
+    { "source": "/webhook/getcourse/questionnaire", "destination": "/api/questionnaire" }
+  ]
+}

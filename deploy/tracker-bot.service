@@ -1,0 +1,15 @@
+[Unit]
+Description=Kod Testosterone Telegram Tracker Bot
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/tracker-bot
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/tracker-bot/.venv/bin/python main.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
