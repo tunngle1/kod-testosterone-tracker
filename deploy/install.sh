@@ -1,12 +1,12 @@
 #!/bin/bash
-set -euo pipefail
+set -eu
 
 APP_DIR="/opt/tracker-bot"
 SERVICE="tracker-bot.service"
 
 echo "==> Python & venv"
 apt-get update -qq
-DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 python3-venv python3-pip
+DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 python3-venv python3-pip curl
 
 cd "$APP_DIR"
 python3 -m venv .venv

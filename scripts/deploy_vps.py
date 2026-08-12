@@ -1,9 +1,11 @@
-"""Одноразовый деплой на VPS через SSH/SFTP. Пароль — только из env DEPLOY_SSH_PASSWORD."""
+"""Одноразовый деплой на VPS через SSH. Пароль — только из env DEPLOY_SSH_PASSWORD."""
 
 from __future__ import annotations
 
+import io
 import os
 import sys
+import tarfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -17,8 +19,7 @@ SKIP_SUFFIXES = {".pyc", ".log", ".xlsx"}
 
 
 def _should_skip(path: Path) -> bool:
-    parts = set(path.parts)
-    if parts & SKIP_DIRS:
+    if any(part in SKIP_DIRS for part in path.parts):
         return True
     if path.name in SKIP_FILES:
         return True
@@ -27,22 +28,49 @@ def _should_skip(path: Path) -> bool:
     return False
 
 
-def _collect_files() -> list[Path]:
-    files: list[Path] = []
-    for p in ROOT.rglob("*"):
-        if not p.is_file():
-            continue
-        rel = p.relative_to(ROOT)
-        if _should_skip(rel):
-            continue
-        files.append(rel)
-    return sorted(files)
+def _build_env() -> str:
+    env_local = ROOT / ".env"
+    lines = env_local.read_text(encoding="utf-8").splitlines()
+    new_lines: list[str] = []
+    for line in lines:
+        if line.startswith("WEBHOOK_PUBLIC_URL="):
+            new_lines.append(f"WEBHOOK_PUBLIC_URL=http://{HOST}:8080")
+        else:
+            new_lines.append(line)
+    return "\n".join(new_lines) + "\n"
+
+
+def _build_archive() -> bytes:
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for p in sorted(ROOT.rglob("*")):
+            if not p.is_file():
+                continue
+            rel = p.relative_to(ROOT)
+            if _should_skip(rel):
+                continue
+            arcname = rel.as_posix()
+            if p.suffix in {".sh", ".service"}:
+                data = p.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+                info = tarfile.TarInfo(name=arcname)
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+            else:
+                tar.add(p, arcname=arcname)
+        env_data = _build_env().encode("utf-8")
+        info = tarfile.TarInfo(name=".env")
+        info.size = len(env_data)
+        tar.addfile(info, io.BytesIO(env_data))
+    return buf.getvalue()
 
 
 def main() -> int:
     password = os.environ.get("DEPLOY_SSH_PASSWORD")
     if not password:
         print("DEPLOY_SSH_PASSWORD не задан", file=sys.stderr)
+        return 1
+    if not (ROOT / ".env").exists():
+        print(".env не найден локально", file=sys.stderr)
         return 1
 
     try:
@@ -51,68 +79,52 @@ def main() -> int:
         print("Установи paramiko: pip install paramiko", file=sys.stderr)
         return 1
 
-    env_local = ROOT / ".env"
-    if not env_local.exists():
-        print(".env не найден локально", file=sys.stderr)
-        return 1
-
-    env_text = env_local.read_text(encoding="utf-8")
-    if "WEBHOOK_PUBLIC_URL=" in env_text and "WEBHOOK_PUBLIC_URL=\n" in env_text.replace("\r\n", "\n"):
-        env_text = env_text.replace(
-            "WEBHOOK_PUBLIC_URL=",
-            f"WEBHOOK_PUBLIC_URL=http://{HOST}:8080",
-            1,
-        )
-    elif "WEBHOOK_PUBLIC_URL=\n" in env_text.replace("\r\n", "\n") or env_text.rstrip().endswith("WEBHOOK_PUBLIC_URL="):
-        env_text = env_text.rstrip() + f"\nWEBHOOK_PUBLIC_URL=http://{HOST}:8080\n"
-    elif f"WEBHOOK_PUBLIC_URL=http://{HOST}" not in env_text:
-        lines = env_text.splitlines()
-        for i, line in enumerate(lines):
-            if line.startswith("WEBHOOK_PUBLIC_URL="):
-                lines[i] = f"WEBHOOK_PUBLIC_URL=http://{HOST}:8080"
-                break
-        else:
-            lines.append(f"WEBHOOK_PUBLIC_URL=http://{HOST}:8080")
-        env_text = "\n".join(lines) + "\n"
+    archive = _build_archive()
+    print(f"Архив: {len(archive) // 1024} KB")
 
     client = paramiko.SSHClient()
     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
     print(f"Подключение к {USER}@{HOST}...")
-    client.connect(HOST, username=USER, password=password, timeout=30)
+    client.connect(HOST, username=USER, password=password, timeout=60, banner_timeout=60, auth_timeout=60)
 
     stdin, stdout, stderr = client.exec_command(f"mkdir -p {REMOTE_DIR}")
     stdout.channel.recv_exit_status()
 
     sftp = client.open_sftp()
-
-    def mkdir_p(remote_path: str) -> None:
-        parts = remote_path.strip("/").split("/")
-        cur = ""
-        for part in parts:
-            cur += f"/{part}"
-            try:
-                sftp.stat(cur)
-            except OSError:
-                try:
-                    sftp.mkdir(cur)
-                except OSError:
-                    pass
-
-    files = _collect_files()
-    print(f"Загрузка {len(files)} файлов...")
-    for rel in files:
-        remote = f"{REMOTE_DIR}/{rel.as_posix()}"
-        mkdir_p(str(Path(remote).parent))
-        sftp.put(str(ROOT / rel), remote)
-
-    # .env отдельно — не в git
-    with sftp.file(f"{REMOTE_DIR}/.env", "w") as rf:
-        rf.write(env_text)
-
+    remote_tar = f"{REMOTE_DIR}/release.tar.gz"
+    with sftp.file(remote_tar, "wb") as rf:
+        rf.write(archive)
     sftp.close()
 
+    install_cmds = f"""
+set -eu
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+apt-get install -y -qq python3 python3-venv python3-pip curl
+cd {REMOTE_DIR}
+python3 -m venv .venv
+.venv/bin/pip install --upgrade pip -q
+.venv/bin/pip install -r requirements.txt -q
+cp deploy/tracker-bot.service /etc/systemd/system/tracker-bot.service
+systemctl daemon-reload
+systemctl enable tracker-bot.service
+systemctl restart tracker-bot.service
+if command -v ufw >/dev/null 2>&1; then
+  ufw allow OpenSSH || true
+  ufw allow 8080/tcp || true
+  ufw --force enable || true
+fi
+sleep 2
+systemctl --no-pager status tracker-bot.service || true
+curl -sf http://127.0.0.1:8080/health && echo ' health OK' || echo ' health pending'
+"""
+    cmd = (
+        f"mkdir -p {REMOTE_DIR} && "
+        f"cd {REMOTE_DIR} && "
+        f"tar xzf release.tar.gz && rm release.tar.gz && "
+        f"bash -s <<'EOS'\n{install_cmds}\nEOS"
+    )
     print("Установка на сервере...")
-    cmd = f"cd {REMOTE_DIR} && chmod +x deploy/install.sh && bash deploy/install.sh"
     stdin, stdout, stderr = client.exec_command(cmd, get_pty=True)
     out = stdout.read().decode("utf-8", errors="replace")
     err = stderr.read().decode("utf-8", errors="replace")
@@ -124,7 +136,7 @@ def main() -> int:
     client.close()
 
     if code != 0:
-        print(f"install.sh завершился с кодом {code}", file=sys.stderr)
+        print(f"Ошибка установки, код {code}", file=sys.stderr)
         return code
 
     print("Деплой завершён.")
