@@ -23,6 +23,7 @@ from models import LabResult, StartProfile, User, WeeklyCheckin
 from services.cohort import (
     format_cohort_label,
     format_progress,
+    get_phase_info,
     get_program_day,
     get_tracking_day,
     get_week_number,
@@ -283,6 +284,24 @@ class TrackerService:
                 lines.append(f"  ✗ {LAB_MARKER_LABELS.get(m, m)}")
         return "\n".join(lines)
 
+    def _report_intro(self, user: User) -> str:
+        info = get_phase_info(user)
+        progress = format_progress(user)
+        if not info:
+            return "**Твой прогресс в программе.**\n"
+        phase, current, total = info
+        if phase == "training":
+            return (
+                f"**Твой прогресс — {progress}.**\n"
+                "Сейчас этап **обучения**. Полный **90-дневный трекинг** "
+                f"начнётся с {TRAINING_DAYS + 1}-го дня программы.\n"
+                "Ниже — изменения от точки А до последнего check-in.\n"
+            )
+        return (
+            f"**Твоя динамика — {progress}.**\n"
+            "Этап **90-дневного трекинга**. Смотри изменения, а не ощущения.\n"
+        )
+
     async def build_90_day_report(self, user: User) -> str:
         if not user.profile:
             return "Точка А не создана. Отчёт недоступен."
@@ -308,13 +327,13 @@ class TrackerService:
             return f"{CORE_METRICS_LABELS.get(key, key)}: {start_val or '—'} {arrow} {end_val or '—'}"
 
         lines = [
-            "**Это твоя динамика за 90 дней трекинга.**\n"
-            "Теперь ты видишь не ощущения, а систему.\n",
+            self._report_intro(user),
             format_cohort_label(user.cohort_week_start),
+            f"День программы: {get_program_day(user) or '—'}",
             f"Дата старта курса: {user.user_start_at.strftime('%d.%m.%Y') if user.user_start_at else '—'}",
             f"Точка А создана: {user.tracker_started_at.strftime('%d.%m.%Y') if user.tracker_started_at else '—'}",
             "",
-            "**Динамика состояния:**",
+            "**Динамика состояния** (точка А → сейчас):",
         ]
         for key in CORE_METRICS:
             lines.append(metric_dynamics(key))

@@ -20,6 +20,8 @@ from constants import (
     CORE_METRICS_LABELS,
     DESTRUCTION_FACTOR_LABELS,
     LAB_MARKER_LABELS,
+    TRACKING_DAYS,
+    TRAINING_DAYS,
     format_lab_panel_list,
     get_lab_panel_markers,
     resolve_lab_panel,
@@ -543,13 +545,44 @@ async def cmd_dynamics(message: Message, session: AsyncSession) -> None:
         return
     week = tracker.get_week_number(user)
     profile = user.profile
+    progress = tracker.format_progress(user)
+
     lines = [
-        f"{tracker.format_progress(user)} | Неделя {week}",
+        f"**{progress}** | Неделя {week}",
         format_cohort_label(user.cohort_week_start),
-        "",
     ]
-    for key, label in CORE_METRICS_LABELS.items():
-        val = (profile.state_matrix or {}).get(key)
-        if val is not None:
-            lines.append(f"{label}: {val}/10 (старт)")
-    await message.answer("\n".join(lines))
+    if tracker.is_in_training_period(user):
+        lines.append(
+            f"\nСейчас **обучение** ({TRAINING_DAYS} дней). "
+            f"90-дневный трекинг начнётся с {TRAINING_DAYS + 1}-го дня программы."
+        )
+    else:
+        lines.append(f"\nЭтап **трекинга** — {TRACKING_DAYS} дней.")
+
+    latest = None
+    if user.checkins:
+        latest = max(user.checkins, key=lambda c: (c.week_number, c.created_at or c.id))
+
+    lines.append("")
+    if latest:
+        lines.append(f"_Точка А → check-in нед. {latest.week_number}_")
+        for key, label in CORE_METRICS_LABELS.items():
+            start = (profile.state_matrix or {}).get(key)
+            end = getattr(latest, key, None)
+            if start is not None or end is not None:
+                if end is not None and start is not None and end != start:
+                    diff = end - start
+                    sign = "+" if diff > 0 else ""
+                    lines.append(f"{label}: {start} → {end} ({sign}{diff})")
+                elif end is not None:
+                    lines.append(f"{label}: {start or '—'} → {end}")
+                else:
+                    lines.append(f"{label}: {start}/10 (старт)")
+    else:
+        lines.append("_Check-in ещё не было — показатели точки А:_")
+        for key, label in CORE_METRICS_LABELS.items():
+            val = (profile.state_matrix or {}).get(key)
+            if val is not None:
+                lines.append(f"{label}: {val}/10")
+
+    await message.answer("\n".join(lines), parse_mode="Markdown")
