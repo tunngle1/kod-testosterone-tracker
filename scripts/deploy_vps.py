@@ -40,7 +40,7 @@ def _build_env() -> str:
     return "\n".join(new_lines) + "\n"
 
 
-def _build_archive() -> bytes:
+def _build_archive(*, include_env: bool) -> bytes:
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
         for p in sorted(ROOT.rglob("*")):
@@ -57,11 +57,20 @@ def _build_archive() -> bytes:
                 tar.addfile(info, io.BytesIO(data))
             else:
                 tar.add(p, arcname=arcname)
-        env_data = _build_env().encode("utf-8")
-        info = tarfile.TarInfo(name=".env")
-        info.size = len(env_data)
-        tar.addfile(info, io.BytesIO(env_data))
+        if include_env:
+            env_data = _build_env().encode("utf-8")
+            info = tarfile.TarInfo(name=".env")
+            info.size = len(env_data)
+            tar.addfile(info, io.BytesIO(env_data))
     return buf.getvalue()
+
+
+def _remote_file_exists(sftp, path: str) -> bool:
+    try:
+        sftp.stat(path)
+        return True
+    except OSError:
+        return False
 
 
 def main() -> int:
@@ -79,18 +88,25 @@ def main() -> int:
         print("Установи paramiko: pip install paramiko", file=sys.stderr)
         return 1
 
-    archive = _build_archive()
-    print(f"Архив: {len(archive) // 1024} KB")
-
     client = paramiko.SSHClient()
     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
     print(f"Подключение к {USER}@{HOST}...")
     client.connect(HOST, username=USER, password=password, timeout=60, banner_timeout=60, auth_timeout=60)
 
+    sftp = client.open_sftp()
+    remote_env = f"{REMOTE_DIR}/.env"
+    include_env = not _remote_file_exists(sftp, remote_env)
+    if include_env:
+        print("Первый деплой: загружаю .env на сервер")
+    else:
+        print("Обновление: .env и tracker.db на сервере сохраняются")
+
+    archive = _build_archive(include_env=include_env)
+    print(f"Архив: {len(archive) // 1024} KB")
+
     stdin, stdout, stderr = client.exec_command(f"mkdir -p {REMOTE_DIR}")
     stdout.channel.recv_exit_status()
 
-    sftp = client.open_sftp()
     remote_tar = f"{REMOTE_DIR}/release.tar.gz"
     with sftp.file(remote_tar, "wb") as rf:
         rf.write(archive)
@@ -121,7 +137,11 @@ curl -sf http://127.0.0.1:8080/health && echo ' health OK' || echo ' health pend
     cmd = (
         f"mkdir -p {REMOTE_DIR} && "
         f"cd {REMOTE_DIR} && "
+        f"[ -f tracker.db ] && cp tracker.db /tmp/tracker.db.bak || true && "
+        f"[ -f .env ] && cp .env /tmp/tracker-bot.env.bak || true && "
         f"tar xzf release.tar.gz && rm release.tar.gz && "
+        f"[ -f /tmp/tracker.db.bak ] && mv /tmp/tracker.db.bak tracker.db || true && "
+        f"[ -f /tmp/tracker-bot.env.bak ] && mv /tmp/tracker-bot.env.bak .env || true && "
         f"bash -s <<'EOS'\n{install_cmds}\nEOS"
     )
     print("Установка на сервере...")

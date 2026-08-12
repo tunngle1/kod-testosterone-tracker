@@ -26,7 +26,6 @@ def admin_menu(telegram_id: int | None = None) -> ReplyKeyboardMarkup:
     builder.row(KeyboardButton(text="📥 Импорт анкет"))
     builder.row(KeyboardButton(text="📤 Экспорт Excel"))
     builder.row(KeyboardButton(text="👥 Участники"))
-    builder.row(KeyboardButton(text="📨 Превью сообщений"))
     if is_super_admin(telegram_id):
         builder.row(KeyboardButton(text="🛡️ Админы"))
     builder.row(KeyboardButton(text="◀️ Назад"))
@@ -62,7 +61,6 @@ def admin_panel_inline() -> InlineKeyboardMarkup:
     )
     builder.row(
         InlineKeyboardButton(text="👥 Участники", callback_data="admin_action:users"),
-        InlineKeyboardButton(text="📨 Превью", callback_data="admin_action:preview"),
     )
     builder.row(
         InlineKeyboardButton(text="◀️ Назад", callback_data="admin_back"),

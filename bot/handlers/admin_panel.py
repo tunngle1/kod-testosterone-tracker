@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-import asyncio
-import sys
 from datetime import datetime
-from pathlib import Path
 
 from aiogram import F, Router
 from aiogram.filters import Command
@@ -21,15 +18,12 @@ from services.export import build_export_workbook
 
 router = Router()
 
-ROOT = Path(__file__).resolve().parent.parent.parent
-
 ADMIN_PANEL_TEXT = (
     "<b>⚙️ Админ-панель</b>\n\n"
     "Быстрые действия:\n"
     "• <b>Импорт</b> — загрузка CSV/XLSX анкет GetCourse\n"
     "• <b>Экспорт</b> — Excel для тренера\n"
     "• <b>Участники</b> — список и прогресс\n"
-    "• <b>Превью</b> — все шаблоны сообщений бота\n"
     "• <b>Админы</b> — добавить/удалить админов (только главный)\n\n"
     "Команды: /admin /import /export"
 )
@@ -59,24 +53,6 @@ async def _do_export(message: Message, session: AsyncSession) -> None:
         )
     except Exception:
         await progress.edit_text("Не удалось сформировать экспорт.")
-
-
-async def _do_preview(message: Message, chat_id: int) -> None:
-    progress = await message.answer("Отправляю превью всех сообщений… Это займёт 1–2 минуты.")
-    proc = await asyncio.create_subprocess_exec(
-        sys.executable,
-        str(ROOT / "scripts" / "preview_all_messages.py"),
-        "--chat-id",
-        str(chat_id),
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    _, stderr = await proc.communicate()
-    if proc.returncode == 0:
-        await progress.edit_text("✅ Превью отправлено.")
-    else:
-        err = stderr.decode("utf-8", errors="replace")[-500:]
-        await progress.edit_text(f"Ошибка превью.\n<code>{err}</code>")
 
 
 @router.message(Command("admin"))
@@ -140,15 +116,6 @@ async def admin_users_button(message: Message, session: AsyncSession, state: FSM
     await message.answer(report, reply_markup=admin_menu(_admin_id(message)))
 
 
-@router.message(AdminStates.in_panel, F.text == "📨 Превью сообщений")
-async def admin_preview_button(message: Message, state: FSMContext) -> None:
-    if not is_admin(_admin_id(message)):
-        return
-    await state.set_state(AdminStates.in_panel)
-    chat_id = message.from_user.id if message.from_user else 0
-    await _do_preview(message, chat_id)
-
-
 @router.callback_query(F.data.startswith("admin_action:"))
 async def admin_inline_actions(
     callback: CallbackQuery,
@@ -172,7 +139,4 @@ async def admin_inline_actions(
     elif action == "users":
         report = await build_users_report(session)
         await callback.message.answer(report, reply_markup=admin_menu(_admin_id(callback)))
-    elif action == "preview":
-        chat_id = callback.from_user.id
-        await _do_preview(callback.message, chat_id)
     await callback.answer()

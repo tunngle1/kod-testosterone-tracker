@@ -29,8 +29,7 @@ async def _open_admin_start(message: Message, state: FSMContext) -> None:
         "<b>⚙️ Админ-панель</b>\n\n"
         "• Импорт анкет (CSV/XLSX)\n"
         "• Экспорт Excel\n"
-        "• Список участников\n"
-        "• Превью сообщений",
+        "• Список участников",
         reply_markup=admin_menu(message.from_user.id if message.from_user else None),
     )
     await message.answer("Быстрые действия:", reply_markup=admin_panel_inline())
