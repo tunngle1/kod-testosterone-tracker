@@ -13,11 +13,13 @@ from constants import (
     CORE_METRICS_LABELS,
     DESTRUCTION_FACTOR_LABELS,
     DROP_THRESHOLD,
+    LAB_BIOCHEMISTRY_MARKERS,
     LAB_MARKER_LABELS,
     LAB_MARKERS,
     STATE_METRICS_LABELS,
     TRACKING_DAYS,
     TRAINING_DAYS,
+    expand_lab_markers,
 )
 from models import LabResult, StartProfile, User, WeeklyCheckin
 from services.cohort import (
@@ -243,7 +245,7 @@ class TrackerService:
 
         if panel_markers is None and user.profile:
             panel_markers = get_lab_panel_markers(user.profile.has_fresh_labs)
-        markers = panel_markers or LAB_MARKERS
+        markers = expand_lab_markers(panel_markers or LAB_MARKERS)
 
         result = await self.session.execute(
             select(LabResult).where(LabResult.user_id == user.id)
@@ -253,10 +255,16 @@ class TrackerService:
         for lab in labs:
             by_marker.setdefault(lab.marker, []).append(lab)
 
+        legacy_biochemistry = bool(
+            by_marker.get("biochemistry") and any(l.value for l in by_marker["biochemistry"])
+        )
+
         filled = []
         missing = []
         for marker in markers:
             if marker in by_marker and any(l.value for l in by_marker[marker]):
+                filled.append(marker)
+            elif marker in LAB_BIOCHEMISTRY_MARKERS and legacy_biochemistry:
                 filled.append(marker)
             else:
                 missing.append(marker)

@@ -8,6 +8,7 @@ from bot.keyboards import (
     cancel_keyboard,
     factors_keyboard,
     fresh_labs_keyboard,
+    lab_biochemistry_keyboard,
     lab_markers_keyboard,
     lab_update_keyboard,
     scale_keyboard,
@@ -19,6 +20,7 @@ from bot.states import CheckinStates, LabStates
 from constants import (
     CORE_METRICS_LABELS,
     DESTRUCTION_FACTOR_LABELS,
+    LAB_BIOCHEMISTRY_MARKERS,
     LAB_MARKER_LABELS,
     TRACKING_DAYS,
     TRAINING_DAYS,
@@ -336,6 +338,33 @@ async def select_lab_marker(callback: CallbackQuery, state: FSMContext) -> None:
     await callback.answer()
 
 
+@router.callback_query(F.data.startswith("lab_group:"))
+async def open_lab_group(callback: CallbackQuery, state: FSMContext) -> None:
+    group = callback.data.split(":", 1)[1]
+    if group == "biochemistry":
+        await callback.message.answer(
+            "Биохимия крови — выбери показатель:",
+            reply_markup=lab_biochemistry_keyboard(show_back=True),
+        )
+        await state.set_state(LabStates.choosing_marker)
+    await callback.answer()
+
+
+@router.callback_query(F.data == "lab_group_back")
+async def lab_group_back(callback: CallbackQuery, state: FSMContext, session: AsyncSession) -> None:
+    tracker = TrackerService(session)
+    user = await tracker.get_user_by_telegram(callback.from_user.id)
+    panel_markers = None
+    if user and user.profile:
+        panel_markers = get_lab_panel_markers(user.profile.has_fresh_labs)
+    await callback.message.answer(
+        "Выбери показатель:",
+        reply_markup=lab_markers_keyboard(panel_markers, show_back=bool(panel_markers)),
+    )
+    await state.set_state(LabStates.choosing_marker)
+    await callback.answer()
+
+
 @router.message(LabStates.entering_value)
 async def lab_value(message: Message, state: FSMContext) -> None:
     await state.update_data(lab_value=message.text)
@@ -384,11 +413,13 @@ async def lab_date(message: Message, state: FSMContext, session: AsyncSession) -
     await state.set_state(LabStates.choosing_marker)
     await state.update_data(lab_flow=lab_flow, lab_batch=lab_batch)
 
+    if data["lab_marker"] in LAB_BIOCHEMISTRY_MARKERS:
+        next_keyboard = lab_biochemistry_keyboard(show_back=show_back)
+    else:
+        next_keyboard = lab_markers_keyboard(panel_markers, show_back=show_back)
+
     await message.answer(f"{label} сохранён ✅", reply_markup=menu_for(message.from_user.id if message.from_user else None))
-    await message.answer(
-        "Добавить ещё?",
-        reply_markup=lab_markers_keyboard(panel_markers, show_back=show_back),
-    )
+    await message.answer("Добавить ещё?", reply_markup=next_keyboard)
 
 
 @router.callback_query(F.data == "lab_done")

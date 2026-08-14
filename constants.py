@@ -117,8 +117,30 @@ LAB_MARKER_LABELS = {
     "vitamin_d": "Витамин D, 25-гидрокси (кальциферол)",
     "ferritin": "Ферритин / железо",
     "cbc": "Клинический анализ крови (ОАК): общий анализ, лейкоформула, СОЭ",
-    "biochemistry": "Биохимия общая",
+    "biochemistry": "Биохимия крови",
+    "total_protein": "Общий белок",
+    "cholesterol": "Холестерин",
+    "bilirubin": "Билирубин",
+    "alt": "АЛТ",
+    "ast": "АСТ",
+    "creatinine": "Креатинин",
+    "urea": "Мочевина",
     "hba1c": "Гликированный гемоглобин (HbA1c)",
+}
+
+LAB_BIOCHEMISTRY_MARKERS = [
+    "total_protein",
+    "glucose",
+    "cholesterol",
+    "bilirubin",
+    "alt",
+    "ast",
+    "creatinine",
+    "urea",
+]
+
+LAB_MARKER_GROUPS = {
+    "biochemistry": LAB_BIOCHEMISTRY_MARKERS,
 }
 
 # Панели анализов после точки А
@@ -160,6 +182,17 @@ def resolve_lab_panel(has_fresh_labs: str | None) -> str | None:
     return None
 
 
+def expand_lab_markers(markers: list[str]) -> list[str]:
+    """Разворачивает группы (например, биохимия) в отдельные показатели."""
+    expanded: list[str] = []
+    for marker in markers:
+        if marker in LAB_MARKER_GROUPS:
+            expanded.extend(LAB_MARKER_GROUPS[marker])
+        else:
+            expanded.append(marker)
+    return expanded
+
+
 def get_lab_panel_markers(has_fresh_labs: str | None) -> list[str]:
     panel = resolve_lab_panel(has_fresh_labs)
     if panel == "basic":
@@ -181,7 +214,12 @@ def format_lab_panel_list(has_fresh_labs: str | None) -> str:
     markers = get_lab_panel_markers(has_fresh_labs)
     lines = [f"**{title}:**"]
     for marker in markers:
-        lines.append(f"• {LAB_MARKER_LABELS[marker]}")
+        if marker in LAB_MARKER_GROUPS:
+            lines.append(f"• {LAB_MARKER_LABELS[marker]}:")
+            for sub in LAB_MARKER_GROUPS[marker]:
+                lines.append(f"  — {LAB_MARKER_LABELS[sub]}")
+        else:
+            lines.append(f"• {LAB_MARKER_LABELS[marker]}")
     return "\n".join(lines)
 
 # Слабое место в системе (после урока 2)

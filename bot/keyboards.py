@@ -4,6 +4,8 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder, ReplyKeyboardBuilder
 from config import settings
 from constants import (
     DESTRUCTION_FACTOR_LABELS,
+    LAB_BIOCHEMISTRY_MARKERS,
+    LAB_MARKER_GROUPS,
     LAB_MARKER_LABELS,
     WEAK_SPOT_LABELS,
 )
@@ -139,6 +141,17 @@ def lab_update_keyboard() -> InlineKeyboardMarkup:
     return builder.as_markup()
 
 
+def lab_biochemistry_keyboard(*, show_back: bool = True) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for key in LAB_BIOCHEMISTRY_MARKERS:
+        label = LAB_MARKER_LABELS.get(key, key)
+        builder.row(InlineKeyboardButton(text=label, callback_data=f"lab_marker:{key}"))
+    builder.row(InlineKeyboardButton(text="Готово", callback_data="lab_done"))
+    if show_back:
+        builder.row(InlineKeyboardButton(text="◀️ Назад", callback_data="lab_group_back"))
+    return builder.as_markup()
+
+
 def lab_markers_keyboard(
     markers: list[str] | None = None,
     *,
@@ -148,7 +161,10 @@ def lab_markers_keyboard(
     items = markers or list(LAB_MARKER_LABELS.keys())
     for key in items:
         label = LAB_MARKER_LABELS.get(key, key)
-        builder.row(InlineKeyboardButton(text=label, callback_data=f"lab_marker:{key}"))
+        if key in LAB_MARKER_GROUPS:
+            builder.row(InlineKeyboardButton(text=label, callback_data=f"lab_group:{key}"))
+        else:
+            builder.row(InlineKeyboardButton(text=label, callback_data=f"lab_marker:{key}"))
     builder.row(InlineKeyboardButton(text="Готово", callback_data="lab_done"))
     if show_back:
         builder.row(InlineKeyboardButton(text="◀️ Назад", callback_data="labs_back_choice"))
