@@ -15,9 +15,9 @@ from services.cohort import format_cohort_label
 router = Router()
 
 ADMIN_START_TEXT = (
-    "Привет! Ты вошёл как **админ**.\n\n"
-    "Email участника тебе **не нужен** — управляй ботом через "
-    "**⚙️ Админ-панель** или /admin.\n\n"
+    "Привет! Ты вошёл как <b>админ</b>.\n\n"
+    "Email участника тебе <b>не нужен</b> — управляй ботом через "
+    "<b>⚙️ Админ-панель</b> или /admin.\n\n"
     "Если захочешь пройти трекинг как участник — команда /join."
 )
 
@@ -60,7 +60,7 @@ async def cmd_start(message: Message, state: FSMContext, session: AsyncSession) 
     await message.answer(
         "Привет! Я трекер «Код тестостерона».\n\n"
         "Я подтягиваю стартовую анкету и даты из GetCourse.\n"
-        "Программа: **21 день обучения** + **90 дней трекинга**.\n"
+        "Программа: <b>21 день обучения</b> + <b>90 дней трекинга</b>.\n"
         "Все, кто заполнил анкету на одной неделе, идут по одному календарю "
         "(день считается от понедельника этой недели).\n\n"
         "Укажи email, который использовал при регистрации в GetCourse:",
@@ -130,7 +130,7 @@ async def process_email(message: Message, state: FSMContext, session: AsyncSessi
         pass
 
     if result == SyncResult.SUCCESS:
-        await message.answer(text, parse_mode="Markdown", reply_markup=menu_for(message.from_user.id))
+        await message.answer(text, reply_markup=menu_for(message.from_user.id))
         await message.answer(
             "Есть ли у тебя свежие анализы за последние 1–3 месяца?\n"
             "Выбери тип панели: базовые или расширенные.",

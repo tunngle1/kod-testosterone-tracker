@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import logging
 import tempfile
 from pathlib import Path
@@ -48,7 +49,7 @@ async def import_document(message: Message, bot: Bot, session: AsyncSession) -> 
         await progress.edit_text(report)
     except ValueError as exc:
         logger.warning("Import validation error: %s", exc)
-        await progress.edit_text(f"Не удалось прочитать файл.\n{exc}")
+        await progress.edit_text(f"Не удалось прочитать файл.\n{html.escape(str(exc))}")
     except Exception:
         logger.exception("Import failed for admin %s", user_id)
         await progress.edit_text("Ошибка при импорте. Проверь формат файла и попробуй снова.")

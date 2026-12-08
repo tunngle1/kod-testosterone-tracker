@@ -181,7 +181,7 @@ async def simulate_day(
             if lab_reminder == "week3":
                 status = await tracker.get_lab_status(user)
                 text = tracker.format_lab_status(status)
-                await bot.send_message(user.telegram_id, text, parse_mode="Markdown")
+                await bot.send_message(user.telegram_id, text, parse_mode="HTML")
                 sent.append("статус анализов (21 день обучения)")
             elif lab_reminder in ("day30", "day60"):
                 await bot.send_message(
@@ -192,7 +192,7 @@ async def simulate_day(
                 sent.append(f"вопрос об анализах ({lab_reminder})")
             elif lab_reminder == "day90":
                 report = await tracker.build_90_day_report(user)
-                await bot.send_message(user.telegram_id, report, parse_mode="Markdown")
+                await bot.send_message(user.telegram_id, report, parse_mode="HTML")
                 user.tracking_90_days_finished_at = datetime.utcnow()
                 sent.append("отчёт 90 дней")
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import logging
 from datetime import datetime, time, timedelta
 from enum import Enum
@@ -73,15 +74,15 @@ class SyncService:
                     from_cache = True
                     logger.info("API failed (%s), using cache for %s", type(exc).__name__, lookup_email)
                 elif isinstance(exc, GetCourseRateLimitError):
-                    return SyncResult.SYNC_FAILED, str(exc)
+                    return SyncResult.SYNC_FAILED, html.escape(str(exc))
                 elif isinstance(exc, GetCourseNetworkError):
                     return SyncResult.SYNC_FAILED, (
-                        f"{exc}\n"
+                        f"{html.escape(str(exc))}\n"
                         "Если анкета уже заполнена — данные могут быть в кэше после webhook/импорта."
                     )
                 else:
                     return SyncResult.SYNC_FAILED, (
-                        f"Не удалось получить данные из GetCourse.\n{exc}\n"
+                        f"Не удалось получить данные из GetCourse.\n{html.escape(str(exc))}\n"
                         "Попробуй позже или напиши в поддержку."
                     )
 

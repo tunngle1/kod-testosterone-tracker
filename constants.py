@@ -212,7 +212,7 @@ def format_lab_panel_list(has_fresh_labs: str | None) -> str:
         return ""
 
     markers = get_lab_panel_markers(has_fresh_labs)
-    lines = [f"**{title}:**"]
+    lines = [f"<b>{title}:</b>"]
     for marker in markers:
         if marker in LAB_MARKER_GROUPS:
             lines.append(f"• {LAB_MARKER_LABELS[marker]}:")

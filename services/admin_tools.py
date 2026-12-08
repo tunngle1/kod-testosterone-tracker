@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 from datetime import datetime, time, timedelta
 
 from sqlalchemy import func, select
@@ -42,7 +43,7 @@ async def build_users_report(session: AsyncSession) -> str:
         checkins = len(user.checkins) if user.checkins else 0
         labs = len(user.lab_results) if user.lab_results else 0
         lines.append(
-            f"• <code>{email}</code>\n"
+            f"• <code>{html.escape(email)}</code>\n"
             f"  TG: {tg} | {progress}\n"
             f"  {cohort} | check-in: {checkins} | анализы: {labs}"
         )
@@ -69,7 +70,7 @@ async def apply_program_day(
 
     tracker = TrackerService(session)
     return (
-        f"⏩ Перемотка для <code>{user.email or user.telegram_id}</code>\n"
+        f"⏩ Перемотка для <code>{html.escape(str(user.email or user.telegram_id))}</code>\n"
         f"День программы: {get_program_day(user)}\n"
         f"{tracker.format_progress(user)}\n"
         f"День трекинга: {get_tracking_day(user) or '—'}"

@@ -1,7 +1,12 @@
+import html
+
 from aiogram import Router, F
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.storage.base import StorageKey
 from aiogram.types import CallbackQuery, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from bot.keyboards import weak_spot_keyboard
 from bot.utils.admin import menu_for
 from bot.states import LessonStates
 from constants import WEAK_SPOT_LABELS
@@ -23,7 +28,7 @@ async def refresh_data_callback(callback: CallbackQuery, session: AsyncSession) 
     sync = SyncService(session)
     result, text = await sync.refresh_user(user)
     if result == SyncResult.SUCCESS:
-        await callback.message.answer(text, parse_mode="Markdown", reply_markup=menu_for(callback.from_user.id))
+        await callback.message.answer(text, reply_markup=menu_for(callback.from_user.id))
     else:
         from bot.keyboards import sync_failed
 
@@ -59,15 +64,14 @@ async def select_weak_spot(callback: CallbackQuery, session: AsyncSession) -> No
     await session.commit()
     label = WEAK_SPOT_LABELS.get(spot, spot)
     await callback.message.answer(
-        f"Зафиксировал: **{label}**.\n"
+        f"Зафиксировал: <b>{html.escape(label)}</b>.\n"
         "Если видишь просадку — напиши в чат, что изменилось.",
-        parse_mode="Markdown",
         reply_markup=menu_for(callback.from_user.id),
     )
     await callback.answer()
 
 
-async def trigger_lesson_3(user_id: int, bot, session: AsyncSession) -> None:
+async def trigger_lesson_3(user_id: int, bot, session: AsyncSession, storage=None) -> None:
     """Вызывается после прохождения урока 3."""
     tracker = TrackerService(session)
     user = await tracker.get_user_by_telegram(user_id)
@@ -84,10 +88,16 @@ async def trigger_lesson_3(user_id: int, bot, session: AsyncSession) -> None:
         "щитовидка → вес/глюкоза → гипотеза\n\n"
         "Какой вопрос нужно задать в чат? Напиши одним сообщением:",
     )
+    if storage is not None:
+        fsm = FSMContext(
+            storage=storage,
+            key=StorageKey(bot_id=bot.id, chat_id=user_id, user_id=user_id),
+        )
+        await fsm.set_state(LessonStates.chat_question)
 
 
 @router.message(LessonStates.chat_question)
-async def save_chat_question(message: Message, session: AsyncSession, state) -> None:
+async def save_chat_question(message: Message, session: AsyncSession, state: FSMContext) -> None:
     tracker = TrackerService(session)
     user = await tracker.get_user_by_telegram(message.from_user.id)
     if user:

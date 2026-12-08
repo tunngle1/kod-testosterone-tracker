@@ -39,7 +39,7 @@ async def main() -> None:
     scheduler.start()
     logger.info("Планировщик запущен")
 
-    webhook_app = create_webhook_app(bot)
+    webhook_app = create_webhook_app(bot, storage=dp.storage)
     runner = web.AppRunner(webhook_app)
     await runner.setup()
     site = web.TCPSite(runner, settings.webhook_host, settings.webhook_port)
@@ -59,7 +59,11 @@ async def main() -> None:
         logger.warning("WEBHOOK_SECRET не задан — webhook без защиты!")
 
     logger.info("Бот запущен")
-    await dp.start_polling(bot)
+    try:
+        await dp.start_polling(bot)
+    finally:
+        scheduler.shutdown(wait=False)
+        await runner.cleanup()
 
 
 if __name__ == "__main__":

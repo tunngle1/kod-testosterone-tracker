@@ -69,8 +69,10 @@ async def send_checkin_followup(bot: Bot) -> None:
                     "Напоминание: недельный check-in ещё не заполнен.",
                     reply_markup=menu_for(user.telegram_id),
                 )
+                user.last_checkin_reminder_at = datetime.utcnow()
             except Exception as exc:
                 logger.warning("Followup failed for %s: %s", user.telegram_id, exc)
+        await session.commit()
 
 
 async def send_lab_reminders(bot: Bot) -> None:
@@ -89,7 +91,7 @@ async def send_lab_reminders(bot: Bot) -> None:
                 if reminder_type == "week3":
                     status = await tracker.get_lab_status(user)
                     text = tracker.format_lab_status(status)
-                    await bot.send_message(user.telegram_id, text, parse_mode="Markdown")
+                    await bot.send_message(user.telegram_id, text)
                 elif reminder_type in ("day30", "day60"):
                     await bot.send_message(
                         user.telegram_id,
@@ -98,7 +100,7 @@ async def send_lab_reminders(bot: Bot) -> None:
                     )
                 elif reminder_type == "day90":
                     report = await tracker.build_90_day_report(user)
-                    await bot.send_message(user.telegram_id, report, parse_mode="Markdown")
+                    await bot.send_message(user.telegram_id, report)
                     user.tracking_90_days_finished_at = datetime.utcnow()
             except Exception as exc:
                 logger.warning("Lab reminder failed for %s: %s", user.telegram_id, exc)

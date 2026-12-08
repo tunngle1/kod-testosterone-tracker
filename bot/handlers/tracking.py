@@ -1,3 +1,5 @@
+import html
+
 from aiogram import Router, F
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
@@ -35,21 +37,21 @@ from services.tracker import TrackerService
 router = Router()
 
 CHECKIN_FLOW = [
-    ("sleep", CheckinStates.sleep, "Оцени **сон** за неделю (1–10):"),
-    ("energy", CheckinStates.energy, "Оцени **энергию** (1–10):"),
-    ("libido", CheckinStates.libido, "Оцени **либидо** (1–10):"),
-    ("morning_erection", CheckinStates.morning_erection, "Оцени **утреннюю эрекцию** (1–10):"),
-    ("recovery", CheckinStates.recovery, "Оцени **восстановление** (1–10):"),
-    ("stress", CheckinStates.stress, "Оцени **стресс** (1–10, где 10 — максимальный):"),
-    ("training", CheckinStates.training, "Оцени **тренировки** (1–10):"),
-    ("nutrition", CheckinStates.nutrition, "Оцени **питание** (1–10):"),
-    ("alcohol", CheckinStates.alcohol, "Был **алкоголь** на этой неделе?"),
-    ("weight", CheckinStates.weight, "Текущий **вес** (кг) или «Пропустить»:"),
-    ("waist", CheckinStates.waist, "Текущая **талия** (см) или «Пропустить»:"),
-    ("overall_wellbeing", CheckinStates.overall_wellbeing, "Общее **самочувствие** (1–10):"),
-    ("improved", CheckinStates.improved, "Что стало **лучше**? (коротко)"),
-    ("worsened", CheckinStates.worsened, "Что стало **хуже**? (коротко)"),
-    ("main_question", CheckinStates.main_question, "Главный **вопрос** сейчас? (или «Пропустить»)"),
+    ("sleep", CheckinStates.sleep, "Оцени <b>сон</b> за неделю (1–10):"),
+    ("energy", CheckinStates.energy, "Оцени <b>энергию</b> (1–10):"),
+    ("libido", CheckinStates.libido, "Оцени <b>либидо</b> (1–10):"),
+    ("morning_erection", CheckinStates.morning_erection, "Оцени <b>утреннюю эрекцию</b> (1–10):"),
+    ("recovery", CheckinStates.recovery, "Оцени <b>восстановление</b> (1–10):"),
+    ("stress", CheckinStates.stress, "Оцени <b>стресс</b> (1–10, где 10 — максимальный):"),
+    ("training", CheckinStates.training, "Оцени <b>тренировки</b> (1–10):"),
+    ("nutrition", CheckinStates.nutrition, "Оцени <b>питание</b> (1–10):"),
+    ("alcohol", CheckinStates.alcohol, "Был <b>алкоголь</b> на этой неделе?"),
+    ("weight", CheckinStates.weight, "Текущий <b>вес</b> (кг) или «Пропустить»:"),
+    ("waist", CheckinStates.waist, "Текущая <b>талия</b> (см) или «Пропустить»:"),
+    ("overall_wellbeing", CheckinStates.overall_wellbeing, "Общее <b>самочувствие</b> (1–10):"),
+    ("improved", CheckinStates.improved, "Что стало <b>лучше</b>? (коротко)"),
+    ("worsened", CheckinStates.worsened, "Что стало <b>хуже</b>? (коротко)"),
+    ("main_question", CheckinStates.main_question, "Главный <b>вопрос</b> сейчас? (или «Пропустить»)"),
 ]
 
 
@@ -66,7 +68,7 @@ async def _start_checkin(message: Message, state: FSMContext, session: AsyncSess
         checkin_data = tracker.checkin_to_dict(existing)
         factors = list(existing.factors or [])
         intro = (
-            f"Check-in за **неделю {week}** уже есть — можно **отредактировать**.\n"
+            f"Check-in за <b>неделю {week}</b> уже есть — можно <b>отредактировать</b>.\n"
             "Ответы подставлены, пройди по шагам и измени что нужно.\n\n"
         )
     else:
@@ -77,7 +79,6 @@ async def _start_checkin(message: Message, state: FSMContext, session: AsyncSess
     await state.update_data(checkin=checkin_data, factors=factors, editing=bool(existing))
     await message.answer(
         intro + CHECKIN_FLOW[0][2],
-        parse_mode="Markdown",
         reply_markup=scale_keyboard(),
     )
     await state.set_state(CHECKIN_FLOW[0][1])
@@ -97,9 +98,11 @@ async def cancel_flow(message: Message, state: FSMContext) -> None:
 
 async def _ask_next(message: Message, state: FSMContext, step: int) -> None:
     if step >= len(CHECKIN_FLOW):
+        data = await state.get_data()
+        selected = data.get("factors", [])
         await message.answer(
             "Отметь факторы, которые были на этой неделе:",
-            reply_markup=factors_keyboard(),
+            reply_markup=factors_keyboard(selected),
         )
         await state.set_state(CheckinStates.factors)
         return
@@ -111,7 +114,7 @@ async def _ask_next(message: Message, state: FSMContext, step: int) -> None:
     elif CHECKIN_FLOW[step][0] in ("improved", "worsened"):
         await message.answer(text, reply_markup=skip_keyboard())
     else:
-        await message.answer(text, parse_mode="Markdown", reply_markup=scale_keyboard())
+        await message.answer(text, reply_markup=scale_keyboard())
     await state.set_state(st)
 
 
@@ -254,6 +257,9 @@ async def checkin_question(message: Message, state: FSMContext) -> None:
 
 @router.callback_query(F.data.startswith("factor:"))
 async def toggle_factor(callback: CallbackQuery, state: FSMContext) -> None:
+    if await state.get_state() != CheckinStates.factors.state:
+        await callback.answer("Check-in уже завершён или отменён.")
+        return
     factor = callback.data.split(":", 1)[1]
     data = await state.get_data()
     factors = data.get("factors", [])
@@ -268,6 +274,9 @@ async def toggle_factor(callback: CallbackQuery, state: FSMContext) -> None:
 
 @router.callback_query(F.data == "factors_done")
 async def factors_done(callback: CallbackQuery, state: FSMContext, session: AsyncSession) -> None:
+    if await state.get_state() != CheckinStates.factors.state:
+        await callback.answer("Этот check-in уже сохранён или отменён.")
+        return
     data = await state.get_data()
     checkin = data.get("checkin", {})
     checkin["factors"] = data.get("factors", [])
@@ -281,6 +290,11 @@ async def factors_done(callback: CallbackQuery, state: FSMContext, session: Asyn
     saved, created = await tracker.save_checkin(user, checkin)
     await state.clear()
 
+    try:
+        await callback.message.edit_reply_markup(reply_markup=None)
+    except Exception:
+        pass
+
     if created:
         text = f"Check-in за неделю {saved.week_number} сохранён ✅"
     else:
@@ -288,7 +302,7 @@ async def factors_done(callback: CallbackQuery, state: FSMContext, session: Asyn
     if saved.drops_detected:
         text += "\n\n" + tracker.format_drop_alert(saved.drops_detected)
 
-    await callback.message.answer(text, parse_mode="Markdown", reply_markup=menu_for(callback.from_user.id))
+    await callback.message.answer(text, reply_markup=menu_for(callback.from_user.id))
     await callback.answer()
 
 
@@ -319,7 +333,6 @@ async def cmd_labs(message: Message, state: FSMContext, session: AsyncSession) -
     await state.set_state(LabStates.choosing_marker)
     await message.answer(
         tracker.format_lab_status(status, panel_markers=panel_markers),
-        parse_mode="Markdown",
         reply_markup=lab_markers_keyboard(panel_markers, show_back=True),
     )
 
@@ -330,8 +343,7 @@ async def select_lab_marker(callback: CallbackQuery, state: FSMContext) -> None:
     await state.update_data(lab_marker=marker)
     label = LAB_MARKER_LABELS.get(marker, marker)
     await callback.message.answer(
-        f"Введи значение для **{label}**:",
-        parse_mode="Markdown",
+        f"Введи значение для <b>{html.escape(label)}</b>:",
         reply_markup=cancel_keyboard(),
     )
     await state.set_state(LabStates.entering_value)
@@ -385,6 +397,15 @@ async def lab_date(message: Message, state: FSMContext, session: AsyncSession) -
             return
 
     data = await state.get_data()
+    marker = data.get("lab_marker")
+    if not marker:
+        await state.clear()
+        await message.answer(
+            "Сессия ввода анализа сбросилась. Открой /labs и выбери показатель заново.",
+            reply_markup=menu_for(message.from_user.id if message.from_user else None),
+        )
+        return
+
     tracker = TrackerService(session)
     user = await tracker.get_user_by_telegram(message.from_user.id)
     if not user:
@@ -395,7 +416,7 @@ async def lab_date(message: Message, state: FSMContext, session: AsyncSession) -
 
     lab = LabResult(
         user_id=user.id,
-        marker=data["lab_marker"],
+        marker=marker,
         value=data.get("lab_value"),
         test_date=test_date,
         source="manual",
@@ -405,7 +426,7 @@ async def lab_date(message: Message, state: FSMContext, session: AsyncSession) -
     session.add(lab)
     await session.commit()
 
-    label = LAB_MARKER_LABELS.get(data["lab_marker"], data["lab_marker"])
+    label = LAB_MARKER_LABELS.get(marker, marker)
     panel_markers = None
     if user.profile:
         panel_markers = get_lab_panel_markers(user.profile.has_fresh_labs)
@@ -413,7 +434,7 @@ async def lab_date(message: Message, state: FSMContext, session: AsyncSession) -
     await state.set_state(LabStates.choosing_marker)
     await state.update_data(lab_flow=lab_flow, lab_batch=lab_batch)
 
-    if data["lab_marker"] in LAB_BIOCHEMISTRY_MARKERS:
+    if marker in LAB_BIOCHEMISTRY_MARKERS:
         next_keyboard = lab_biochemistry_keyboard(show_back=show_back)
     else:
         next_keyboard = lab_markers_keyboard(panel_markers, show_back=show_back)
@@ -492,16 +513,15 @@ async def fresh_labs_answer(
             await session.commit()
         panel_text = format_lab_panel_list("базовые")
         intro = (
-            "Зафиксировал: **сдавал базовые анализы**.\n\n"
+            "Зафиксировал: <b>сдавал базовые анализы</b>.\n\n"
             if lab_flow != "update"
-            else "Обновляем **базовые анализы**.\n\n"
+            else "Обновляем <b>базовые анализы</b>.\n\n"
         )
         await callback.message.answer(
             f"{intro}"
             f"{panel_text}\n\n"
             "Выбери показатель и введи значение.\n"
             "Я не интерпретирую анализы как врач.",
-            parse_mode="Markdown",
             reply_markup=lab_markers_keyboard(get_lab_panel_markers("базовые"), show_back=True),
         )
         await state.set_state(LabStates.choosing_marker)
@@ -512,16 +532,15 @@ async def fresh_labs_answer(
             await session.commit()
         panel_text = format_lab_panel_list("расширенные")
         intro = (
-            "Зафиксировал: **сдавал расширенные анализы**.\n\n"
+            "Зафиксировал: <b>сдавал расширенные анализы</b>.\n\n"
             if lab_flow != "update"
-            else "Обновляем **расширенные анализы**.\n\n"
+            else "Обновляем <b>расширенные анализы</b>.\n\n"
         )
         await callback.message.answer(
             f"{intro}"
             f"{panel_text}\n\n"
             "Выбери показатель и введи значение.\n"
             "Я не интерпретирую анализы как врач.",
-            parse_mode="Markdown",
             reply_markup=lab_markers_keyboard(get_lab_panel_markers("расширенные"), show_back=True),
         )
         await state.set_state(LabStates.choosing_marker)
@@ -564,7 +583,7 @@ async def cmd_report(message: Message, session: AsyncSession) -> None:
         await message.answer("Сначала создай точку А через /start")
         return
     report = await tracker.build_90_day_report(user)
-    await message.answer(report, parse_mode="Markdown")
+    await message.answer(report)
 
 
 @router.message(F.text == "📊 Моя динамика")
@@ -579,16 +598,16 @@ async def cmd_dynamics(message: Message, session: AsyncSession) -> None:
     progress = tracker.format_progress(user)
 
     lines = [
-        f"**{progress}** | Неделя {week}",
+        f"<b>{progress}</b> | Неделя {week}",
         format_cohort_label(user.cohort_week_start),
     ]
     if tracker.is_in_training_period(user):
         lines.append(
-            f"\nСейчас **обучение** ({TRAINING_DAYS} дней). "
+            f"\nСейчас <b>обучение</b> ({TRAINING_DAYS} дней). "
             f"90-дневный трекинг начнётся с {TRAINING_DAYS + 1}-го дня программы."
         )
     else:
-        lines.append(f"\nЭтап **трекинга** — {TRACKING_DAYS} дней.")
+        lines.append(f"\nЭтап <b>трекинга</b> — {TRACKING_DAYS} дней.")
 
     latest = None
     if user.checkins:
@@ -596,7 +615,7 @@ async def cmd_dynamics(message: Message, session: AsyncSession) -> None:
 
     lines.append("")
     if latest:
-        lines.append(f"_Точка А → check-in нед. {latest.week_number}_")
+        lines.append(f"<i>Точка А → check-in нед. {latest.week_number}</i>")
         for key, label in CORE_METRICS_LABELS.items():
             start = (profile.state_matrix or {}).get(key)
             end = getattr(latest, key, None)
@@ -610,10 +629,10 @@ async def cmd_dynamics(message: Message, session: AsyncSession) -> None:
                 else:
                     lines.append(f"{label}: {start}/10 (старт)")
     else:
-        lines.append("_Check-in ещё не было — показатели точки А:_")
+        lines.append("<i>Check-in ещё не было — показатели точки А:</i>")
         for key, label in CORE_METRICS_LABELS.items():
             val = (profile.state_matrix or {}).get(key)
             if val is not None:
                 lines.append(f"{label}: {val}/10")
 
-    await message.answer("\n".join(lines), parse_mode="Markdown")
+    await message.answer("\n".join(lines))

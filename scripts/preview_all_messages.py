@@ -167,7 +167,7 @@ async def main() -> None:
         )
 
         point_a = tracker.format_point_a(mock_user.profile)
-        await send(bot, chat_id, "Точка А", point_a, parse_mode=ParseMode.MARKDOWN, reply_markup=main_menu())
+        await send(bot, chat_id, "Точка А", point_a, reply_markup=main_menu())
 
         await send(
             bot,
@@ -216,18 +216,17 @@ async def main() -> None:
             chat_id,
             "/checkin — старт",
             CHECKIN_FLOW[0][2],
-            parse_mode=ParseMode.MARKDOWN,
             reply_markup=main_menu(),
         )
         for _, _, question in CHECKIN_FLOW[1:]:
-            await send(bot, chat_id, "Check-in — вопрос", question, parse_mode=ParseMode.MARKDOWN)
+            await send(bot, chat_id, "Check-in — вопрос", question)
         await send(bot, chat_id, "Check-in — факторы", "Отметь факторы, которые были на этой неделе:")
 
         drop_text = (
             "Check-in за неделю 5 сохранён ✅\n\n"
             + tracker.format_drop_alert(["sleep", "energy", "libido", "morning_erection", "recovery"])
         )
-        await send(bot, chat_id, "Check-in — сохранён + просадка", drop_text, parse_mode=ParseMode.MARKDOWN)
+        await send(bot, chat_id, "Check-in — сохранён + просадка", drop_text)
         await send(bot, chat_id, "Отмена", "Отменено.", reply_markup=main_menu())
 
         # --- Уроки ---
@@ -243,9 +242,8 @@ async def main() -> None:
             bot,
             chat_id,
             "Слабое место выбрано",
-            f"Зафиксировал: **{WEAK_SPOT_LABELS['sleep']}**.\n"
+            f"Зафиксировал: <b>{WEAK_SPOT_LABELS['sleep']}</b>.\n"
             "Если видишь просадку — напиши в чат, что изменилось.",
-            parse_mode=ParseMode.MARKDOWN,
         )
         await send(
             bot,
@@ -270,15 +268,13 @@ async def main() -> None:
             chat_id,
             "/labs — статус",
             tracker.format_lab_status(lab_status),
-            parse_mode=ParseMode.MARKDOWN,
             reply_markup=lab_markers_keyboard(),
         )
         await send(
             bot,
             chat_id,
             "Ввод анализа",
-            f"Введи значение для **{LAB_MARKER_LABELS['total_testosterone']}**:",
-            parse_mode=ParseMode.MARKDOWN,
+            f"Введи значение для <b>{LAB_MARKER_LABELS['total_testosterone']}</b>:",
         )
         await send(bot, chat_id, "Дата анализа", "Дата сдачи (ДД.ММ.ГГГГ) или «Пропустить»:")
         await send(
@@ -293,13 +289,13 @@ async def main() -> None:
         fresh_labs = [
             (
                 "Анализы — базовые",
-                "Зафиксировал: **сдавал базовые анализы**.\n\n"
+                "Зафиксировал: <b>сдавал базовые анализы</b>.\n\n"
                 + format_lab_panel_list("базовые")
                 + "\n\nЗагружай показатели через «🧪 Анализы».",
             ),
             (
                 "Анализы — расширенные",
-                "Зафиксировал: **сдавал расширенные анализы**.\n\n"
+                "Зафиксировал: <b>сдавал расширенные анализы</b>.\n\n"
                 + format_lab_panel_list("расширенные")
                 + "\n\nЗагружай показатели через «🧪 Анализы».",
             ),
@@ -330,7 +326,7 @@ async def main() -> None:
             bot,
             chat_id,
             "Обновлю анализы — показатели",
-            "Обновляем **базовые анализы**.\n\n" + format_lab_panel_list("базовые"),
+            "Обновляем <b>базовые анализы</b>.\n\n" + format_lab_panel_list("базовые"),
             reply_markup=lab_markers_keyboard(get_lab_panel_markers("базовые"), show_back=True),
         )
         await send(bot, chat_id, "Не обновлял", "Понял. Напомню позже.")
@@ -356,7 +352,6 @@ async def main() -> None:
             chat_id,
             "Напоминание — анализы (3 неделя)",
             tracker.format_lab_status(lab_status),
-            parse_mode=ParseMode.MARKDOWN,
         )
 
         # --- Отчёт и динамика ---
@@ -376,22 +371,22 @@ async def main() -> None:
                 return f"{CORE_METRICS_LABELS.get(key, key)}: {start_val or '—'} {arrow} {end_val or '—'}"
 
             lines = [
-                "**Это твоя динамика за 90 дней.**\n"
+                "<b>Это твоя динамика за 90 дней.</b>\n"
                 "Теперь ты видишь не ощущения, а систему.\n",
                 f"Дата старта курса: {user.user_start_at.strftime('%d.%m.%Y') if user.user_start_at else '—'}",
                 f"Точка А создана: {user.tracker_started_at.strftime('%d.%m.%Y') if user.tracker_started_at else '—'}",
                 "",
-                "**Динамика состояния:**",
+                "<b>Динамика состояния:</b>",
             ]
             for key in CORE_METRICS_LABELS:
                 lines.append(metric_dynamics(key))
             lines.append(f"\nВес: {profile.weight} → {checkins[-1].weight if checkins else '—'}")
             lines.append(f"Талия: {profile.waist} → {checkins[-1].waist if checkins else '—'}")
-            lines.append("\n**Анализы на старте:**")
+            lines.append("\n<b>Анализы на старте:</b>")
             for m in filled:
                 lines.append(f"  • {LAB_MARKER_LABELS.get(m, m)}")
             if missing:
-                lines.append("\n**Не хватает:**")
+                lines.append("\n<b>Не хватает:</b>")
                 for m in missing:
                     lines.append(f"  • {LAB_MARKER_LABELS.get(m, m)}")
             lines.append(f"\nНедельных check-in: {len(checkins)}")
@@ -399,7 +394,7 @@ async def main() -> None:
             return "\n".join(lines)
 
         report = _mock_report(mock_user)
-        await send(bot, chat_id, "Отчёт 90 дней", report, parse_mode=ParseMode.MARKDOWN)
+        await send(bot, chat_id, "Отчёт 90 дней", report)
 
         lines = ["День 41 / 90 | Неделя 6\n"]
         for key, label in CORE_METRICS_LABELS.items():

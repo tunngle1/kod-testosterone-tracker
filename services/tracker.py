@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
@@ -77,7 +78,7 @@ class TrackerService:
     def format_point_a(self, profile: StartProfile) -> str:
         matrix = profile.state_matrix or {}
         lines = [
-            "Я подтянул твою стартовую анкету из GetCourse.\nЭто твоя **точка А**.\n",
+            "Я подтянул твою стартовую анкету из GetCourse.\nЭто твоя <b>точка А</b>.\n",
         ]
         for key in CORE_METRICS:
             val = matrix.get(key)
@@ -88,7 +89,7 @@ class TrackerService:
         if profile.waist:
             lines.append(f"Талия: {profile.waist}")
         if profile.main_request:
-            lines.append(f"Главный запрос: {profile.main_request}")
+            lines.append(f"Главный запрос: {html.escape(profile.main_request)}")
         lines.append("\nТеперь мы будем смотреть не ощущения, а динамику.")
         return "\n".join(lines)
 
@@ -115,7 +116,7 @@ class TrackerService:
             return ""
         labels = [CORE_METRICS_LABELS.get(d, d) for d in drops]
         return (
-            "**Вижу просадку. Не игнорируй.**\n"
+            "<b>Вижу просадку. Не игнорируй.</b>\n"
             f"Просели: {', '.join(labels)}.\n\n"
             "Напиши в чат, что изменилось за неделю: "
             "сон, стресс, тренировки, питание, вес, анализы."
@@ -278,8 +279,12 @@ class TrackerService:
         }
 
     def format_lab_status(self, status: dict, *, panel_markers: list[str] | None = None) -> str:
-        markers = panel_markers or status.get("panel_markers") or LAB_MARKERS
-        lines = ["**Проверь анализы.**\nНам важно видеть не просто цифры, а дату, условия сдачи и динамику.\n"]
+        markers = (
+            expand_lab_markers(panel_markers)
+            if panel_markers
+            else (status.get("panel_markers") or expand_lab_markers(LAB_MARKERS))
+        )
+        lines = ["<b>Проверь анализы.</b>\nНам важно видеть не просто цифры, а дату, условия сдачи и динамику.\n"]
         if status["filled"]:
             lines.append("Заполнено:")
             for m in status["filled"]:
@@ -296,18 +301,18 @@ class TrackerService:
         info = get_phase_info(user)
         progress = format_progress(user)
         if not info:
-            return "**Твой прогресс в программе.**\n"
+            return "<b>Твой прогресс в программе.</b>\n"
         phase, current, total = info
         if phase == "training":
             return (
-                f"**Твой прогресс — {progress}.**\n"
-                "Сейчас этап **обучения**. Полный **90-дневный трекинг** "
+                f"<b>Твой прогресс — {progress}.</b>\n"
+                "Сейчас этап <b>обучения</b>. Полный <b>90-дневный трекинг</b> "
                 f"начнётся с {TRAINING_DAYS + 1}-го дня программы.\n"
                 "Ниже — изменения от точки А до последнего check-in.\n"
             )
         return (
-            f"**Твоя динамика — {progress}.**\n"
-            "Этап **90-дневного трекинга**. Смотри изменения, а не ощущения.\n"
+            f"<b>Твоя динамика — {progress}.</b>\n"
+            "Этап <b>90-дневного трекинга</b>. Смотри изменения, а не ощущения.\n"
         )
 
     async def build_90_day_report(self, user: User) -> str:
@@ -341,7 +346,7 @@ class TrackerService:
             f"Дата старта курса: {user.user_start_at.strftime('%d.%m.%Y') if user.user_start_at else '—'}",
             f"Точка А создана: {user.tracker_started_at.strftime('%d.%m.%Y') if user.tracker_started_at else '—'}",
             "",
-            "**Динамика состояния** (точка А → сейчас):",
+            "<b>Динамика состояния</b> (точка А → сейчас):",
         ]
         for key in CORE_METRICS:
             lines.append(metric_dynamics(key))
@@ -354,7 +359,7 @@ class TrackerService:
             end_waist = checkins[-1].waist if checkins and checkins[-1].waist else "—"
             lines.append(f"Талия: {start_waist} → {end_waist}")
 
-        lines.append("\n**Анализы на старте:**")
+        lines.append("\n<b>Анализы на старте:</b>")
         if lab_status["filled"]:
             for m in lab_status["filled"]:
                 lines.append(f"  • {LAB_MARKER_LABELS.get(m, m)}")
@@ -362,13 +367,13 @@ class TrackerService:
             lines.append("  Нет загруженных анализов")
 
         if lab_status["missing"]:
-            lines.append("\n**Не хватает:**")
+            lines.append("\n<b>Не хватает:</b>")
             for m in lab_status["missing"][:5]:
                 lines.append(f"  • {LAB_MARKER_LABELS.get(m, m)}")
 
         lines.append(f"\nНедельных check-in: {len({c.week_number for c in checkins})}")
         if profile.main_request:
-            lines.append(f"\nСтартовый запрос: {profile.main_request}")
+            lines.append(f"\nСтартовый запрос: {html.escape(profile.main_request)}")
 
         return "\n".join(lines)
 
@@ -385,7 +390,7 @@ class TrackerService:
             return "day30"
         if tracking_day == 60:
             return "day60"
-        if tracking_day >= TRACKING_DAYS:
+        if tracking_day >= TRACKING_DAYS and user.tracking_90_days_finished_at is None:
             return "day90"
         return None
 

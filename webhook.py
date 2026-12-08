@@ -126,14 +126,20 @@ async def lesson_webhook(request: web.Request) -> web.Response:
         if lesson == 2:
             await trigger_lesson_2(user.telegram_id, bot, session)
         elif lesson == 3:
-            await trigger_lesson_3(user.telegram_id, bot, session)
+            await trigger_lesson_3(
+                user.telegram_id,
+                bot,
+                session,
+                storage=request.app.get("storage"),
+            )
 
     return web.json_response({"ok": True})
 
 
-def create_webhook_app(bot) -> web.Application:
+def create_webhook_app(bot, storage=None) -> web.Application:
     app = web.Application()
     app["bot"] = bot
+    app["storage"] = storage
     app.router.add_get("/health", health)
     app.router.add_post("/webhook/getcourse/questionnaire", questionnaire_webhook)
     app.router.add_get("/webhook/getcourse/questionnaire", questionnaire_webhook)
